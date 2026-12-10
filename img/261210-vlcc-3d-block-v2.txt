@@ -1,0 +1,161 @@
+<!-- wp:html -->
+<figure class="fc-chart fc-3d" id="fc3d-vlcc" style="position:relative;margin:0;border-radius:14px;overflow:hidden;background:#0b1e3a">
+<div class="fc3d-stage" style="position:relative;width:100%;aspect-ratio:16/9;min-height:300px;touch-action:none"></div>
+<div style="position:absolute;left:14px;top:12px;color:#e2e8f0;font:600 15px/1.3 Pretendard,sans-serif;pointer-events:none">VLCC 3D 모형 <span style="font-weight:400;color:#94a3b8;font-size:12.5px">길이 약 334m · 폭 58m · 깊이 30m</span></div>
+<div class="fc3d-ui" style="position:absolute;left:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;font:600 13px Pretendard,sans-serif">
+<button type="button" data-d="laden" class="on" style="border:0;border-radius:999px;padding:7px 13px;cursor:pointer">만재 (흘수 20.8m)</button>
+<button type="button" data-d="ballast" style="border:0;border-radius:999px;padding:7px 13px;cursor:pointer">공선 (흘수 약 10m)</button>
+<button type="button" data-d="dry" style="border:0;border-radius:999px;padding:7px 13px;cursor:pointer">물 빼고 보기</button>
+<button type="button" data-r="1" style="border:0;border-radius:999px;padding:7px 13px;cursor:pointer">자동 회전</button>
+</div>
+<div style="position:absolute;right:12px;bottom:12px;color:#94a3b8;font:11px Pretendard,sans-serif;pointer-events:none">선체 형상: KRISO KVLCC2 공개 데이터</div>
+<div class="fc3d-msg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font:14px Pretendard,sans-serif">3D 모형 불러오는 중…</div>
+</figure>
+<style>#fc3d-vlcc .fc3d-ui button{background:rgba(226,232,240,.14);color:#e2e8f0}#fc3d-vlcc .fc3d-ui button.on{background:#38bdf8;color:#071426}</style>
+<script type="module">
+const root=document.getElementById('fc3d-vlcc');
+const V='https://cdn.jsdelivr.net/npm/three@0.170.0';
+const IMG='https://cdn.jsdelivr.net/gh/oceanholic83-web/faircast-images@main/img/';
+const OUTLINE=[[0.0,8.98],[5.0,11.11],[13.0,15.11],[17.0,16.48],[22.0,18.11],[24.0,18.89],[29.0,20.72],[37.0,23.08],[41.0,24.03],[45.0,24.91],[55.0,27.06],[61.0,27.8],[67.0,28.37],[72.0,28.78],[76.0,28.95],[79.0,29.0],[251.0,29.0],[253.0,28.98],[255.0,28.95],[257.0,28.92],[259.0,28.88],[261.0,28.84],[263.0,28.8],[265.0,28.77],[267.0,28.75],[269.0,28.72],[271.0,28.69],[273.0,28.63],[275.0,28.58],[277.0,28.54],[279.0,28.43],[281.0,28.33],[283.0,28.19],[285.0,28.02],[287.0,27.81],[289.0,27.66],[291.0,27.25],[293.0,26.86],[295.0,26.37],[297.0,25.96],[299.0,25.32],[301.0,24.62],[303.0,23.83],[307.0,21.53],[310.0,19.97],[312.0,18.86],[314.0,18.08],[316.0,16.8],[318.0,15.36],[320.0,13.52],[322.0,11.29],[324.0,8.97],[326.0,6.39],[328.0,3.52]];
+try{
+const THREE=await import(V+'/+esm');
+const {OrbitControls}=await import(V+'/examples/jsm/controls/OrbitControls.js/+esm');
+const {GLTFLoader}=await import(V+'/examples/jsm/loaders/GLTFLoader.js/+esm');
+const {MeshoptDecoder}=await import(V+'/examples/jsm/libs/meshopt_decoder.module.js/+esm');
+const {RoomEnvironment}=await import(V+'/examples/jsm/environments/RoomEnvironment.js/+esm');
+function buildVLCC(THREE, P) {
+  const L = P.L ?? 333.6, B = P.B ?? 58, D = P.D ?? 28, g = new THREE.Group();
+  const OL = P.outline; // [[x, halfWidth at deck], ...]
+  const hwAt = (x) => { for (let i = 0; i < OL.length - 1; i++) if (x >= OL[i][0] && x <= OL[i + 1][0]) { const t = (x - OL[i][0]) / (OL[i + 1][0] - OL[i][0]); return OL[i][1] * (1 - t) + OL[i + 1][1] * t; } return x < OL[0][0] ? OL[0][1] : 0.5; };
+  const M = (c, r = 0.6, m = 0.1, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...extra });
+  const mat = {
+    black: M(0x15181c, 0.7, 0.15), red: M(0x7a231c, 0.7, 0.1), deck: M(0x5a241d, 0.85, 0.05), pipe: M(0x6e2219, 0.55, 0.25),
+    white: M(0xeef1f3, 0.55, 0.05), grey: M(0x9aa3ab, 0.45, 0.5), dark: M(0x262c33, 0.6, 0.3), glass: M(0x142030, 0.15, 0.7),
+    blue: M(0x1f4f9a, 0.5, 0.1), orange: M(0xff6a1a, 0.5), green: M(0x2f7a4a, 0.7), yellow: M(0xd8b02a, 0.7), funnelTop: M(0x1b1f24, 0.7),
+  };
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  const box = (w, h, d, m, x, y, z, r = [0, 0, 0]) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, ...r);
+  const cyl = (r, len, m, x, y, z, rot = [0, 0, 0], seg = 14) => add(new THREE.CylinderGeometry(r, r, len, seg), m, x, y, z, ...rot);
+  const beam = (a, b, r, m) => { const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10), m); o.position.copy(A).add(Bv).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(o); return o; };
+
+  const cal = P.cal || { W: 1792, H: 1024, x0: 42, x1: 1745, yk: 672, yd: 538 };
+  const uvOf = (x, y) => {
+    let xx = Math.min(L - 6, Math.max(4, x)); const yy = Math.min(D - 0.6, Math.max(1.2, y)); if (yy > 12 && xx < 62) xx = 62 + (62 - xx) * 0.3; // avoid house pixels near the stern
+    return [(cal.x0 + (xx / L) * (cal.x1 - cal.x0)) / cal.W, 1 - (cal.yk - (yy / D) * (cal.yk - cal.yd)) / cal.H];
+  };
+  const hg = P.hullGeo.clone(), pp = hg.attributes.position, uu = [];
+  for (let k = 0; k < pp.count; k++) uu.push(...uvOf(pp.getX(k), pp.getY(k)));
+  hg.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); hg.computeVertexNormals();
+  const BT = P.bootTop ?? 9.5, ix = hg.index.array, lo = [], hi = [];
+  for (let t = 0; t < ix.length; t += 3) { const ym = (pp.getY(ix[t]) + pp.getY(ix[t + 1]) + pp.getY(ix[t + 2])) / 3; (ym < BT ? lo : hi).push(ix[t], ix[t + 1], ix[t + 2]); }
+  hg.setIndex([...hi, ...lo]); hg.clearGroups(); hg.addGroup(0, hi.length, 0); hg.addGroup(hi.length, lo.length, 1);
+  const hullTop = P.sideTex ? M(0xffffff, 0.72, 0.1, { map: P.sideTex, side: THREE.DoubleSide }) : M(0x7a231c, 0.7, 0.1, { side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(hg, [hullTop, M(0x8a2a20, 0.62, 0.05, { side: THREE.DoubleSide })]));
+
+  const deckShape = (x0, x1) => { const pts = OL.filter(([x]) => x >= x0 && x <= x1); const s = new THREE.Shape(); pts.forEach(([x, w], i) => (i ? s.lineTo(x, w) : s.moveTo(x, w))); [...pts].reverse().forEach(([x, w]) => s.lineTo(x, -w)); s.closePath(); return s; };
+  const plate = (x0, x1, y, h, sideM, topM) => { const geo = new THREE.ExtrudeGeometry(deckShape(x0, x1), { depth: h, bevelEnabled: false }); const o = new THREE.Mesh(geo, [topM, sideM]); o.rotation.x = Math.PI / 2; o.position.y = y + h; g.add(o); return o; };
+  plate(0, L, D - 0.3, 0.3, mat.black, mat.deck);
+  plate(0, 46, D, 3.0, mat.black, mat.deck);           // poop deck
+  plate(L - 34, L, D, 2.6, mat.black, mat.deck);       // forecastle
+  { const w0 = OL[0][1]; const t = new THREE.Mesh(new THREE.PlaneGeometry(2 * w0, D + 3 - P.transomY), mat.black); t.rotation.y = -Math.PI / 2; t.position.set(0.05, (D + 3 + P.transomY) / 2, 0); g.add(t); }
+  for (const s of [1, -1]) {
+    const pts = OL.filter(([x]) => x > 46 && x < L - 34).map(([x, w]) => new THREE.Vector3(x, D + 1.1, s * (w - 0.3)));
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.07, 4); g.add(new THREE.Mesh(tube, mat.grey));
+    for (let i = 0; i < pts.length; i += 3) box(0.08, 1.1, 0.08, mat.grey, pts[i].x, D + 0.55, pts[i].z);
+  }
+
+  const winTex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d');
+    x.fillStyle = '#eef1f3'; x.fillRect(0, 0, 512, 512);
+    for (let r = 0; r < 4; r++) { x.fillStyle = '#cfd5da'; x.fillRect(0, r * 128 + 120, 512, 8); for (let k = 0; k < 6; k++) { x.fillStyle = '#22303f'; x.fillRect(28 + k * 82, r * 128 + 40, 40, 34); x.fillStyle = '#3a4a5c'; x.fillRect(28 + k * 82, r * 128 + 40, 40, 6); } }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  })();
+  const winMat = (rx, ry) => { const t = winTex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return M(0xffffff, 0.55, 0.05, { map: t }); };
+
+  const Dp = D + 3; // poop deck level
+  box(13, 27, 24, mat.white, 13, Dp + 13.5, 0);
+  box(13.2, 1.4, 24.2, mat.blue, 13, Dp + 26.4, 0);               // blue band
+  box(13.2, 1.2, 24.2, mat.funnelTop, 13, Dp + 27.6, 0);
+  for (let i = 0; i < 5; i++) cyl(0.75, 4, mat.funnelTop, 9 + (i % 2) * 2.5, Dp + 29.5, -6 + i * 3);
+  for (const z of [-12.2, 12.2]) { box(2.5, 2.2, 0.15, mat.grey, 9, Dp + 23, z); box(2.5, 2.2, 0.15, mat.grey, 12, Dp + 23, z); } // louvres
+
+  const tx0 = 19.5, tx1 = 43, tw = 27, tier = 2.95;
+  const tower = box(tx1 - tx0, tier * 7, tw, [winMat(2, 1.75), winMat(2, 1.75), mat.white, mat.white, winMat(3, 1.75), winMat(3, 1.75)], (tx0 + tx1) / 2, Dp + tier * 3.5, 0);
+  for (let k = 1; k <= 7; k++) { box(tx1 - tx0 + 1.2, 0.25, tw + 1.6, mat.white, (tx0 + tx1) / 2, Dp + k * tier, 0); }
+  for (const s of [1, -1]) { box(5, tier * 5, 3, mat.white, 36, Dp + tier * 2.5, s * (tw / 2 + 1.5)); box(4, tier * 3, 2.4, mat.white, 24, Dp + tier * 1.5, s * (tw / 2 + 1.2)); }
+  const By = Dp + tier * 7;
+  box(10, 3.2, 30, mat.white, 39.5, By + 1.6, 0);
+  box(0.2, 1.5, 28, mat.glass, 44.55, By + 2.0, 0);
+  for (const s of [1, -1]) box(5.5, 0.2, 13, mat.glass, 39.5, By + 2.0, s * 15.05);
+  const wingW = B / 2 + 1.5;
+  box(6, 1.3, 2 * wingW, mat.white, 41.5, By + 0.65, 0);
+  for (const s of [1, -1]) {
+    box(6, 1.2, 0.12, mat.grey, 41.5, By + 1.9, s * wingW); // wing-end screen
+    beam([41.5, By - 0.2, s * (wingW - 2)], [40, By - 10, s * (tw / 2 + 0.3)], 0.55, mat.white);
+    beam([41.5, By - 0.2, s * (wingW - 9)], [40, By - 6, s * (tw / 2 + 0.3)], 0.45, mat.white);
+  }
+  box(9, 0.4, 18, mat.white, 39, By + 3.4, 0); // compass deck
+  const mx = 34, mt = By + 15;
+  for (const [dx, dz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) cyl(0.18, mt - By - 3.6, mat.white, mx + dx, (mt + By + 3.6) / 2, dz);
+  for (let y = By + 6; y < mt; y += 3) box(2.4, 0.2, 2.4, mat.white, mx, y, 0);
+  box(1.2, 0.3, 9, mat.white, mx, mt - 1.5, 0); cyl(0.6, 1.2, mat.white, mx, mt + 0.5, 0); // yard + dome
+  cyl(0.9, 1.6, mat.white, 42, By + 5.2, 6); cyl(0.9, 1.6, mat.white, 42, By + 5.2, -6);  // satcom domes
+  for (const s of [1, -1]) { const lb = add(new THREE.CapsuleGeometry(1.7, 5.5, 6, 12), mat.orange, 31, Dp + 8.5, s * (tw / 2 + 3.2), 0, 0, Math.PI / 2); box(7, 0.4, 1, mat.grey, 31, Dp + 10.6, s * (tw / 2 + 2.6)); }
+  for (const z of [-15, -7, 7, 15]) { cyl(1.2, 3.4, mat.green, 4.5, Dp + 1.4, z, [Math.PI / 2, 0, 0]); box(1.2, 1.2, 1.2, mat.dark, 4.5, Dp + 0.6, z + Math.sign(z) * 2.2); }
+
+  const x0 = 47, x1 = L - 36, len = x1 - x0, cx = (x0 + x1) / 2;
+  for (const z of [-6, -4, -2, 0, 2]) cyl(0.45, len, mat.pipe, cx, D + 0.9, z, [0, 0, Math.PI / 2]);
+  cyl(0.85, len, mat.pipe, cx, D + 1.4, -9, [0, 0, Math.PI / 2]);      // inert gas / vapour main
+  box(len, 0.25, 1.4, mat.grey, cx, D + 3.4, 6.5);                      // catwalk
+  for (let x = x0; x <= x1; x += 10) { box(0.25, 3.3, 0.25, mat.grey, x, D + 1.7, 6.5); }
+  for (let x = x0 + 8; x < x1; x += 21) { box(0.7, 0.45, 2 * hwAt(x) - 4, mat.pipe, x, D + 0.25, 0); for (const z of [-17, 14]) box(1.8, 0.9, 1.8, mat.white, x + 4, D + 0.45, z); }
+  for (const z of [-20, 20]) box(len, 0.03, 0.6, mat.yellow, cx, D + 0.02, z); // walkway lines
+  const mxp = L * 0.52;
+  for (const s of [1, -1]) {
+    for (let i = 0; i < 4; i++) cyl(0.35, 2 * hwAt(mxp) - 10, mat.pipe, mxp - 3 + i * 2, D + 1.2, 0, [Math.PI / 2, 0, 0]);
+    box(7, 2.2, 3, mat.pipe, mxp, D + 1.1, s * (hwAt(mxp) - 3));
+    const px = mxp + (s > 0 ? 9 : -9), pz = s * (hwAt(mxp) - 7);
+    cyl(0.8, 9, mat.white, px, D + 4.5, pz);
+    beam([px, D + 9, pz], [px + (s > 0 ? -2 : 2), D + 12.5, pz - s * 17], 0.45, mat.white);
+    beam([px, D + 9, pz], [px, D + 10.5, pz - s * 3], 0.7, mat.white);
+  }
+  for (const x of [80, 130, 200, 250]) cyl(0.3, 6, mat.grey, x, D + 3, -14);
+  { const hx = L - 62; add(new THREE.CircleGeometry(11, 48), mat.green, hx, D + 0.05, 0, -Math.PI / 2); add(new THREE.RingGeometry(9.6, 10.4, 48), mat.white, hx, D + 0.07, 0, -Math.PI / 2); }
+
+  const Df = D + 2.6, fx = L - 14;
+  for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) cyl(0.15, 14, mat.white, fx + dx, Df + 7, dz);
+  for (let y = Df + 3; y < Df + 14; y += 3) box(2, 0.18, 2, mat.white, fx, y, 0);
+  for (const z of [-9, 9]) { cyl(1.4, 3, mat.green, L - 26, Df + 1.3, z, [Math.PI / 2, 0, 0]); cyl(1.1, 2, mat.dark, L - 20, Df + 0.9, z * 0.6, [Math.PI / 2, 0, 0]); }
+
+  box(9, 15, 1.3, mat.red, 1.5, 9.5, 0);
+  cyl(1.1, 2.6, M(0xb08d57, 0.35, 0.9), 8.3, 6.6, 0, [0, 0, Math.PI / 2]);
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.45, 9.6, 2.4), M(0xb08d57, 0.35, 0.9), 8.3, 6.6, 0, k * Math.PI / 2 + 0.3, 0, 0);
+  return g;
+}
+const stage=root.querySelector('.fc3d-stage'),msg=root.querySelector('.fc3d-msg');
+const r=new THREE.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;stage.appendChild(r.domElement);r.domElement.style.cssText='width:100%;height:100%;display:block';
+const s=new THREE.Scene();s.background=new THREE.Color(0x0b1e3a);s.fog=new THREE.Fog(0x0b1e3a,900,2600);
+s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
+const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(200,400,300);s.add(sun);s.add(new THREE.HemisphereLight(0xcfe3ff,0x0b1e3a,0.5));const fill=new THREE.DirectionalLight(0xbfd8ff,0.9);fill.position.set(-150,-250,-200);s.add(fill);
+const cam=new THREE.PerspectiveCamera(30,16/9,1,6000);cam.position.set(260,110,300);
+const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.target.set(0,5,0);ctl.minDistance=60;ctl.maxDistance=1400;ctl.maxPolarAngle=Math.PI*0.75;ctl.autoRotate=true;ctl.autoRotateSpeed=0.5;
+const water=new THREE.Mesh(new THREE.PlaneGeometry(5000,5000),new THREE.MeshPhysicalMaterial({color:0x1d5a7a,transparent:true,opacity:0.6,roughness:0.15,side:THREE.DoubleSide,depthWrite:false}));water.rotation.x=-Math.PI/2;water.renderOrder=2;s.add(water);
+const DRAFT={laden:20.8,ballast:10,dry:-8};let ship,targetY=-20.8;
+const tex=await new THREE.TextureLoader().loadAsync(IMG+'261210-vlcc-side-tex.webp');tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+const gl=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(IMG+'261210-vlcc-kvlcc2-hull.glb');
+let geo;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh){const a=o.geometry.attributes.position,f=new Float32Array(a.count*3),v=new THREE.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);f.set([v.x,v.y,v.z],i*3);}geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(f,3));geo.setIndex(o.geometry.index);}});
+ship=buildVLCC(THREE,{hullGeo:geo,outline:OUTLINE,sideTex:tex,transomY:18.8});ship.position.set(-167,targetY,0);s.add(ship);msg.remove();
+root.querySelectorAll('[data-d]').forEach(bt=>bt.onclick=()=>{root.querySelectorAll('[data-d]').forEach(x=>x.classList.remove('on'));bt.classList.add('on');targetY=-DRAFT[bt.dataset.d];water.visible=bt.dataset.d!=='dry';});
+const rb=root.querySelector('[data-r]');rb.classList.add('on');rb.onclick=()=>{ctl.autoRotate=!ctl.autoRotate;rb.classList.toggle('on',ctl.autoRotate);};
+r.domElement.addEventListener('pointerdown',()=>{ctl.autoRotate=false;rb.classList.remove('on');});
+const fit=()=>{const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};new ResizeObserver(fit).observe(stage);fit();
+let vis=true;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe(root);
+(function loop(){requestAnimationFrame(loop);if(!vis)return;ship.position.y+=(targetY-ship.position.y)*0.06;ctl.update();r.render(s,cam);})();
+}catch(e){console.error(e);root.querySelector('.fc3d-msg').textContent='이 브라우저에서는 3D 모형을 표시할 수 없습니다.';}
+</script>
+<!-- /wp:html -->
+
+<!-- wp:paragraph -->
+<p>마우스로 끌면 돌아가고, 휠이나 두 손가락으로 확대합니다. 만재와 공선을 바꾸면 수면 아래로 잠기는 깊이(흘수)가 달라집니다. "물 빼고 보기"를 누르면 평소에는 보이지 않는 선체 아래쪽과 둥근 구상선수가 드러납니다.</p>
+<!-- /wp:paragraph -->
+
